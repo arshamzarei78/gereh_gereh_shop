@@ -1,0 +1,23 @@
+# Dockerfile.dev
+FROM python:3.14.7-slim
+
+# جلوگیری از ساخت فایل‌های pyc و نمایش بلادرنگ لاگ‌ها در ترمینال
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+WORKDIR /app
+
+# نصب پیش‌نیازهای سیستمی لینوکس برای Pillow و PostgreSQL
+RUN apt-get update && apt-get install -y \
+    gcc \
+    libpq-dev \
+    libjpeg-dev \
+    zlib1g-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# کپی کردن فایل نیازمندی‌ها و نصب آن‌ها
+COPY r.txt /app/
+RUN pip install --upgrade pip && pip install -r r.txt
+
+# در محیط توسعه، کدهای اصلی با volumes در docker-compose مانت می‌شوند
+COPY . /app/

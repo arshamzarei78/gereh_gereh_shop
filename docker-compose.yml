@@ -1,13 +1,31 @@
 services:
-  redis:
-    image: redis:alpine
-    container_name: django_redis
-    ports:
-      - "6379:6379"
+  db:
+    image: postgres:18
     volumes:
-      - redis_data:/data
-    command: redis-server --appendonly yes
-    restart: always
+      - postgres_data_dev:/var/lib/postgresql
+      - ./backups/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    environment:
+      - POSTGRES_DB=shop_db
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=${DB_PASSWORD}
+
+  redis:
+    image: redis:7-alpine
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    command: python manage.py runserver 0.0.0.0:8000
+    volumes:
+      - .:/app
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    depends_on:
+      - db
+      - redis
 
 volumes:
-  redis_data:
+  postgres_data_dev:
