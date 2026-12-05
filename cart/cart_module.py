@@ -11,6 +11,7 @@ class Cart:
         if not cart:
             cart = self.session[CART_SESSION_ID] = {}
         self.cart = cart
+        self.warnings = []
         self._variants_cache = None
 
     def _format_price(self, amount):
@@ -52,7 +53,6 @@ class Cart:
         if item["quantity"] <= 0:
             self.remove(variant)
         else:
-            self.cart[variant_id]["quantity"] = new_quantity
             self.cart[variant_id]["price"] = int(variant.final_price)
             self.cart[variant_id]["no_discount"] = int(variant.price)
             self.save()
@@ -85,12 +85,18 @@ class Cart:
                 # ۱. اگر موجودی محصول در انبار تمام شده، از سبد حذف شود
                 if variant.stock <= 0:
                     del self.cart[v_id]
+                    self.warnings.append(
+                        f"موجودی محصول «{variant}» تمام شده و از سبد خرید حذف شد."
+                    )
                     session_changed = True
                     continue
 
                 # ۲. اگر موجودی انبار کمتر از تعداد داخل سبد شده، تعداد سبد اصلاح شود
                 if item["quantity"] > variant.stock:
                     item["quantity"] = variant.stock
+                    self.warnings.append(
+                        f"موجودی محصول «{variant}» کاهش یافته و تعداد آن به {variant.stock} عدد اصلاح شد."
+                    )
                     session_changed = True
 
                 # ۳. بروزرسانی قیمت‌های سشن با قیمت لحظه‌ای دیتابیس (جلوگیری از باگ قیمت قدیمی)
@@ -163,6 +169,5 @@ class Cart:
     
     def clear(self):
         """پاک کردن کامل سبد خرید از session"""
-        if CART_SESSION_ID in self.session:
-            del self.session[CART_SESSION_ID]
-            self.save()
+        self.cart.clear()
+        self.save()

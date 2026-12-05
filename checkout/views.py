@@ -1,5 +1,6 @@
 import requests
 from django.conf import settings
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
@@ -68,15 +69,13 @@ def checkout_view(request):
                     saved_address.save()
 
                     cart_items = list(cart)
-                    if not cart_items:
-                        return redirect("cart:cart_detail")
 
-                    for item in cart_items:
-                        variant = item["variant"]
-                        if variant.stock < item["quantity"]:
-                            raise ValueError(
-                                f"موجودی محصول «{variant}» کافی نیست. (موجودی فعلی: {variant.stock})"
-                            )
+                    if cart.warnings:
+                        for warning in cart.warnings:
+                            messages.warning(request, warning)
+                        if not cart_items:
+                            return redirect("cart:cart_detail")
+                        return redirect("checkout:checkout")
 
                     full_address_str = (
                         f"استان {saved_address.province.name}، "
@@ -192,16 +191,20 @@ def payment_request_view(request, order_id):
             timeout=10,
         )
         res_data = response.json()
+        data = res_data.get("data") if isinstance(res_data.get("data"), dict) else {}
 
-        if res_data.get("data") and res_data["data"].get("code") == 100:
-            authority = res_data["data"]["authority"]
+        if data.get("code") == 100 and data.get("authority"):
+            authority = data["authority"]
             order.authority = authority
             order.status = Order.StatusChoices.PENDING
             order.save(update_fields=["authority", "status", "updated_at"])
             return redirect(f"{ZP_API_STARTPAY}{authority}")
 
-        error_msg = res_data.get("errors", {}).get(
-            "message", "خطا در برقراری ارتباط با درگاه زرین‌پال."
+        errors = res_data.get("errors")
+        error_msg = (
+            errors.get("message", "خطا در برقراری ارتباط با درگاه زرین‌پال.")
+            if isinstance(errors, dict)
+            else "خطا در برقراری ارتباط با درگاه زرین‌پال."
         )
         return render(
             request,
