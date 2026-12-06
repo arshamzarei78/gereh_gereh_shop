@@ -8,6 +8,12 @@ admin.site.register(models.Category)
 admin.site.register(models.ProductImage)
 
 
+class ProductImageInline(admin.TabularInline):
+    model = models.ProductImage
+    extra = 0
+    fields = ("title", "image", "is_main")
+
+
 class VariantInline(admin.TabularInline):
     model = models.ProductVariant
     extra = 0
@@ -24,6 +30,21 @@ class VariantInline(admin.TabularInline):
             )
         }
     }
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name == "image":
+            product_id = (
+                request.resolver_match.kwargs.get("object_id")
+                if request.resolver_match
+                else None
+            )
+            if product_id:
+                kwargs["queryset"] = models.ProductImage.objects.filter(
+                    product_id=product_id
+                )
+            else:
+                kwargs["queryset"] = models.ProductImage.objects.none()
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
 
 @admin.register(models.ProductComment)
@@ -44,7 +65,7 @@ class ProductAdmin(admin.ModelAdmin):
         "description",
         "created_at",
     )
-    inlines = [VariantInline]
+    inlines = [ProductImageInline, VariantInline]
 
 
 class ProductVariantAdminForm(forms.ModelForm):
@@ -71,12 +92,16 @@ class ProductVariantAdmin(admin.ModelAdmin):
         "color",
         "size",
         "formatted_extra_attributes",
-        "price_display",
+        "get_price_display",
         "discount",
         "stock",
     )
     list_filter = ("product",)
     search_fields = ("product__name", "color", "size")
+
+    @admin.display(description="قیمت (تومان)", ordering="price")
+    def get_price_display(self, obj):
+        return f"{obj.price_display} تومان"
 
     @admin.display(description="سایر ویژگی‌ها")
     def formatted_extra_attributes(self, obj):
